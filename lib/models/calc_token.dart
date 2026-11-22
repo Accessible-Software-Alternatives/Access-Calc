@@ -13,7 +13,14 @@ abstract class BoxToken extends CalcToken {
 
   @override
   int get cursorLength => 1;
+
+  List<List<CalcToken>> get parts => [children];
+
+  int? verticalNeighbor(int part, {required bool up}) => null;
 }
+
+String _joinTokens(List<CalcToken> tokens) =>
+    tokens.map((t) => t.displayText).join();
 
 class ExponentToken extends BoxToken {
   ExponentToken([List<CalcToken>? children]) : super(children ?? []);
@@ -39,9 +46,133 @@ class FractionToken extends BoxToken {
   List<CalcToken> get numerator => children;
 
   @override
+  List<List<CalcToken>> get parts => [children, denominator];
+
+  @override
+  int? verticalNeighbor(int part, {required bool up}) {
+    if (up && part == 1) return 0;
+    if (!up && part == 0) return 1;
+    return null;
+  }
+
+  @override
   String get displayText =>
       '(${children.map((t) => t.displayText).join()})÷'
       '(${denominator.map((t) => t.displayText).join()})';
+}
+
+class AbsToken extends BoxToken {
+  AbsToken([List<CalcToken>? children]) : super(children ?? []);
+
+  @override
+  String get displayText => 'abs(${_joinTokens(children)})';
+}
+
+class NthRootToken extends BoxToken {
+  final List<CalcToken> radicand;
+
+  NthRootToken([List<CalcToken>? index, List<CalcToken>? radicand])
+    : radicand = radicand ?? [],
+      super(index ?? []);
+
+  List<CalcToken> get index => children;
+
+  @override
+  List<List<CalcToken>> get parts => [children, radicand];
+
+  @override
+  int? verticalNeighbor(int part, {required bool up}) {
+    if (up && part == 1) return 0;
+    if (!up && part == 0) return 1;
+    return null;
+  }
+
+  @override
+  String get displayText =>
+      '(${_joinTokens(children)})ˣ√(${_joinTokens(radicand)})';
+}
+
+class LogBaseToken extends BoxToken {
+  final List<CalcToken> value;
+
+  LogBaseToken([List<CalcToken>? base, List<CalcToken>? value])
+    : value = value ?? [],
+      super(base ?? []);
+
+  List<CalcToken> get base => children;
+
+  @override
+  List<List<CalcToken>> get parts => [children, value];
+
+  @override
+  int? verticalNeighbor(int part, {required bool up}) {
+    if (up && part == 0) return 1;
+    if (!up && part == 1) return 0;
+    return null;
+  }
+
+  @override
+  String get displayText =>
+      'logBASE(${_joinTokens(value)},${_joinTokens(children)})';
+}
+
+class SigmaToken extends BoxToken {
+  final List<CalcToken> upper;
+  final List<CalcToken> body;
+
+  SigmaToken([
+    List<CalcToken>? lower,
+    List<CalcToken>? upper,
+    List<CalcToken>? body,
+  ]) : upper = upper ?? [],
+       body = body ?? [],
+       super(lower ?? []);
+
+  List<CalcToken> get lower => children;
+
+  @override
+  List<List<CalcToken>> get parts => [children, upper, body];
+
+  @override
+  int? verticalNeighbor(int part, {required bool up}) {
+    if (up && part != 1) return 1;
+    if (!up && part != 0) return 0;
+    return null;
+  }
+
+  @override
+  String get displayText =>
+      'Σ(${_joinTokens(body)},X,${_joinTokens(children)},${_joinTokens(upper)})';
+}
+
+class MixedFractionToken extends BoxToken {
+  final List<CalcToken> numerator;
+  final List<CalcToken> denominator;
+
+  MixedFractionToken([
+    List<CalcToken>? whole,
+    List<CalcToken>? numerator,
+    List<CalcToken>? denominator,
+  ]) : numerator = numerator ?? [],
+       denominator = denominator ?? [],
+       super(whole ?? []);
+
+  List<CalcToken> get whole => children;
+
+  @override
+  List<List<CalcToken>> get parts => [children, numerator, denominator];
+
+  @override
+  int? verticalNeighbor(int part, {required bool up}) {
+    if (up && part == 2) return 1;
+    if (!up && part == 1) return 2;
+    return null;
+  }
+
+  @override
+  String get displayText =>
+      '(${_joinTokens(children)}+(${_joinTokens(numerator)})÷'
+      '(${_joinTokens(denominator)}))';
 }
 
 class NumberToken extends CalcToken {
@@ -166,7 +297,6 @@ enum FunctionType {
   acos,
   atan,
   squareRoot,
-  abs,
   round,
   iPart,
   fPart,
@@ -203,8 +333,6 @@ class FunctionToken extends CalcToken {
         return 'tan⁻¹(';
       case FunctionType.squareRoot:
         return '√(';
-      case FunctionType.abs: // Might be changed to special |x|
-        return 'abs(';
       case FunctionType.round:
         return 'round(';
       case FunctionType.iPart:

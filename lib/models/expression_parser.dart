@@ -14,6 +14,16 @@ class ExpressionParser {
 
   ExpressionParser(this.tokens, {this.variables = const {}, this.ans = 0});
 
+  static const double _maxSigmaTerms = 1000000;
+
+  double _sub(List<CalcToken> part, [Map<String, double>? vars]) {
+    return ExpressionParser(
+      part,
+      variables: vars ?? variables,
+      ans: ans,
+    ).parseComplete();
+  }
+
   CalcToken? get _current => _pos < tokens.length ? tokens[_pos] : null;
 
   double parseComplete() {
@@ -76,6 +86,11 @@ class ExpressionParser {
         token is AnsToken ||
         token is RootToken ||
         token is FractionToken ||
+        token is MixedFractionToken ||
+        token is AbsToken ||
+        token is NthRootToken ||
+        token is LogBaseToken ||
+        token is SigmaToken ||
         token is FunctionToken ||
         token is LeftParenToken;
   }
@@ -180,6 +195,68 @@ class ExpressionParser {
       return top / bottom;
     }
 
+    if (token is MixedFractionToken) {
+      _pos++;
+      final whole = _sub(token.whole);
+      final top = _sub(token.numerator);
+      final bottom = _sub(token.denominator);
+
+      if (bottom == 0) {
+        throw DivideByZeroError(_pos - 1);
+      }
+
+      final fraction = top / bottom;
+      return whole < 0 ? -(-whole + fraction) : whole + fraction;
+    }
+
+    if (token is AbsToken) {
+      _pos++;
+      return _sub(token.children).abs();
+    }
+
+    if (token is NthRootToken) {
+      _pos++;
+      final n = _sub(token.index);
+      final x = _sub(token.radicand);
+
+      if (n == 0) {
+        throw DivideByZeroError(_pos - 1);
+      }
+
+      if (x >= 0) return math.pow(x, 1 / n).toDouble();
+
+      final oddInteger = n == n.truncateToDouble() && n % 2 != 0;
+      if (!oddInteger) throw NonrealAnswersError(_pos - 1);
+      return -math.pow(-x, 1 / n).toDouble();
+    }
+
+    if (token is LogBaseToken) {
+      _pos++;
+      final base = _sub(token.base);
+      final value = _sub(token.value);
+
+      if (base == 1) throw DivideByZeroError(_pos - 1);
+      if (base <= 0 || value <= 0) throw NonrealAnswersError(_pos - 1);
+      return math.log(value) / math.log(base);
+    }
+
+    if (token is SigmaToken) {
+      _pos++;
+      final lower = _sub(token.lower);
+      final upper = _sub(token.upper);
+
+      if (lower != lower.roundToDouble() || upper != upper.roundToDouble()) {
+        throw ArgumentError(_pos - 1);
+      }
+      if (upper - lower > _maxSigmaTerms) throw ArgumentError(_pos - 1);
+
+      var total = 0.0;
+      for (var i = lower; i <= upper; i++) {
+        total += _sub(token.body, {...variables, 'X': i});
+      }
+      return total;
+    }
+
     if (token is RootToken) {
       _pos++;
       final arg = ExpressionParser(
@@ -260,8 +337,6 @@ class ExpressionParser {
       case FunctionType.squareRoot:
         if (arg < 0) throw NonrealAnswersError(errorIndex);
         return math.sqrt(arg);
-      case FunctionType.abs:
-        return arg.abs();
       case FunctionType.iPart:
         return arg.truncateToDouble();
       case FunctionType.fPart:

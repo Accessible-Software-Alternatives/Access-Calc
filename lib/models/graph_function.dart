@@ -67,18 +67,13 @@ class GraphFunction {
       out
         ..write(t.runtimeType)
         ..write(':');
-      if (t is FractionToken) {
-        out
-          ..write('(')
-          ..write(_signatureOf(t.numerator))
-          ..write(')/(')
-          ..write(_signatureOf(t.denominator))
-          ..write(')');
-      } else if (t is BoxToken) {
-        out
-          ..write('(')
-          ..write(_signatureOf(t.children))
-          ..write(')');
+      if (t is BoxToken) {
+        for (final part in t.parts) {
+          out
+            ..write('(')
+            ..write(_signatureOf(part))
+            ..write(')');
+        }
       } else {
         out.write(t.displayText);
       }

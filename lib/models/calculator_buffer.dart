@@ -368,7 +368,7 @@ class CalculatorBuffer extends ChangeNotifier {
       } else {
         frame.tokens[pos.tokenIndex] = NumberToken(newValue);
       }
-    } else if (token is FractionToken) {
+    } else if (token is BoxToken && token.parts.length > 1) {
       return;
     } else if (token is BoxToken) {
       frame.tokens.removeAt(pos.tokenIndex);
@@ -552,6 +552,14 @@ class CalculatorBuffer extends ChangeNotifier {
     insertExponent(overwrite: false);
   }
 
+  void insertPowerOfE() {
+    if (!isOnEditableLine) return;
+
+    if (!_canAddPower) return;
+    insertToken(ConstantToken(ConstantType.eulers));
+    insertExponent(overwrite: false);
+  }
+
   void _ensureLeftOperand() {
     final pos = _positionInFrame(_currentFrame);
 
@@ -566,6 +574,68 @@ class CalculatorBuffer extends ChangeNotifier {
     if (_rootDepth >= kMaxRootDepth) return;
     if (!_fitsAfterInsert(RootToken())) return;
     _insertBoxAndEnter(RootToken());
+  }
+
+  void insertAbs() {
+    if (!isOnEditableLine) return;
+    if (!_fitsAfterInsert(AbsToken())) return;
+    _insertBoxAndEnter(AbsToken());
+  }
+
+  void insertLogBase() {
+    if (!isOnEditableLine) return;
+    if (!_fitsAfterInsert(LogBaseToken())) return;
+    _insertBoxAndEnter(LogBaseToken());
+  }
+
+  void insertSigma() {
+    if (!isOnEditableLine) return;
+    if (!_fitsAfterInsert(SigmaToken())) return;
+    _insertBoxAndEnter(SigmaToken());
+  }
+
+  void insertMixedFraction() {
+    if (!isOnEditableLine) return;
+    if (!_fitsAfterInsert(MixedFractionToken())) return;
+    _insertBoxAndEnter(MixedFractionToken());
+  }
+
+  void insertNthRoot() {
+    if (!isOnEditableLine) return;
+    if (!_fitsAfterInsert(NthRootToken())) return;
+
+    _resetCursorBlink();
+
+    final frame = _currentFrame;
+    _applyOverwrite(frame);
+    _splitNumberAtCursor(frame);
+
+    final pos = _positionInFrame(frame);
+    final grabbed = pos.offset == 0
+        ? _grabOperand(frame.tokens, pos.tokenIndex)
+        : null;
+
+    final root = NthRootToken(grabbed?.tokens);
+    var insertAt = pos.tokenIndex;
+
+    if (grabbed != null) {
+      var removedColumns = 0;
+      for (int i = grabbed.start; i < pos.tokenIndex; i++) {
+        removedColumns += frame.tokens[i].cursorLength;
+      }
+      frame.tokens.removeRange(grabbed.start, pos.tokenIndex);
+      frame.column -= removedColumns;
+      insertAt = grabbed.start;
+    }
+    frame.tokens.insert(insertAt, root);
+
+    _path.add(
+      grabbed != null
+          ? _CursorFrame(root.radicand, 0, root, 1)
+          : _CursorFrame(root.index, 0, root),
+    );
+
+    notifyListeners();
   }
 
   void insertFraction() {
@@ -639,19 +709,14 @@ class CalculatorBuffer extends ChangeNotifier {
   }
 
   int _fractionNesting(CalcToken token) {
-    if (token is FractionToken) {
-      var deepest = 0;
-      for (final t in [...token.numerator, ...token.denominator]) {
-        deepest = math.max(deepest, _fractionNesting(t));
-      }
-      return 1 + deepest;
-    }
     if (token is BoxToken) {
       var deepest = 0;
-      for (final t in token.children) {
-        deepest = math.max(deepest, _fractionNesting(t));
+      for (final part in token.parts) {
+        for (final t in part) {
+          deepest = math.max(deepest, _fractionNesting(t));
+        }
       }
-      return deepest;
+      return token is FractionToken ? 1 + deepest : deepest;
     }
     return 0;
   }
@@ -696,7 +761,12 @@ class CalculatorBuffer extends ChangeNotifier {
         token is VariableToken ||
         token is AnsToken ||
         token is RootToken ||
-        token is FractionToken) {
+        token is FractionToken ||
+        token is MixedFractionToken ||
+        token is AbsToken ||
+        token is NthRootToken ||
+        token is LogBaseToken ||
+        token is SigmaToken) {
       return i;
     }
     return null;
@@ -740,12 +810,13 @@ class CalculatorBuffer extends ChangeNotifier {
 
     if (frame.column <= 0) {
       final owner = frame.owner;
-      if (owner is FractionToken && frame.part == 1) {
+      if (owner != null && frame.part > 0) {
+        final previous = frame.part - 1;
         _path[_path.length - 1] = _CursorFrame(
-          owner.numerator,
-          _frameEndColumn(owner.numerator),
+          owner.parts[previous],
+          _frameEndColumn(owner.parts[previous]),
           owner,
-          0,
+          previous,
         );
         notifyListeners();
       } else if (_path.length > 1) {
@@ -765,20 +836,15 @@ class CalculatorBuffer extends ChangeNotifier {
 
     if (token is BoxToken) {
       frame.column = frame.column - 1 - pos.offset;
-      if (token is FractionToken) {
-        _path.add(
-          _CursorFrame(
-            token.denominator,
-            _frameEndColumn(token.denominator),
-            token,
-            1,
-          ),
-        );
-      } else {
-        _path.add(
-          _CursorFrame(token.children, _frameEndColumn(token.children), token),
-        );
-      }
+      final last = token.parts.length - 1;
+      _path.add(
+        _CursorFrame(
+          token.parts[last],
+          _frameEndColumn(token.parts[last]),
+          token,
+          last,
+        ),
+      );
     } else if (_isAtomicBlock(token)) {
       frame.column = frame.column - 1 - pos.offset;
     } else {
@@ -804,8 +870,14 @@ class CalculatorBuffer extends ChangeNotifier {
 
     if (frame.column >= _frameEndColumn(frame.tokens)) {
       final owner = frame.owner;
-      if (owner is FractionToken && frame.part == 0) {
-        _path[_path.length - 1] = _CursorFrame(owner.denominator, 0, owner, 1);
+      if (owner != null && frame.part < owner.parts.length - 1) {
+        final next = frame.part + 1;
+        _path[_path.length - 1] = _CursorFrame(
+          owner.parts[next],
+          0,
+          owner,
+          next,
+        );
         notifyListeners();
         return;
       }
@@ -834,21 +906,23 @@ class CalculatorBuffer extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _moveWithinFraction({required bool up}) {
+  bool _moveWithinBox({required bool up}) {
     if (!isOnEditableLine) return false;
 
     for (int level = _path.length - 1; level >= 1; level--) {
       final frame = _path[level];
       final owner = frame.owner;
-      if (owner is! FractionToken) continue;
-      if (up ? frame.part == 0 : frame.part == 1) continue;
+      if (owner == null) continue;
 
-      final target = up ? owner.numerator : owner.denominator;
+      final targetPart = owner.verticalNeighbor(frame.part, up: up);
+      if (targetPart == null) continue;
+
+      final target = owner.parts[targetPart];
       final column = level == _path.length - 1
           ? frame.column.clamp(0, _frameEndColumn(target))
           : 0;
       _path.removeRange(level, _path.length);
-      _path.add(_CursorFrame(target, column, owner, up ? 0 : 1));
+      _path.add(_CursorFrame(target, column, owner, targetPart));
       return true;
     }
     return false;
@@ -857,7 +931,7 @@ class CalculatorBuffer extends ChangeNotifier {
   void moveUp() {
     _resetCursorBlink();
 
-    if (_moveWithinFraction(up: true)) {
+    if (_moveWithinBox(up: true)) {
       notifyListeners();
       return;
     }
@@ -872,7 +946,7 @@ class CalculatorBuffer extends ChangeNotifier {
   void moveDown() {
     _resetCursorBlink();
 
-    if (_moveWithinFraction(up: false)) {
+    if (_moveWithinBox(up: false)) {
       notifyListeners();
       return;
     }
@@ -1010,8 +1084,7 @@ class CalculatorBuffer extends ChangeNotifier {
     if (pos.tokenIndex >= tokens.length) {
       final owner = frame.owner;
       final bothPartsEmpty =
-          owner is! FractionToken ||
-          (owner.numerator.isEmpty && owner.denominator.isEmpty);
+          owner == null || owner.parts.every((part) => part.isEmpty);
       if (_path.length > 1 && tokens.isEmpty && bothPartsEmpty) {
         _deleteEnclosingBox();
         notifyListeners();
@@ -1122,6 +1195,8 @@ class CalculatorBuffer extends ChangeNotifier {
       _raiseError(calcError, tokens);
     }
   }
+
+  void showError(CalcError calcError) => _raiseError(calcError);
 
   void _raiseError(CalcError calcError, [List<CalcToken>? tokens]) {
     _erroredTokens = tokens == null ? null : List<CalcToken>.from(tokens);
@@ -1334,6 +1409,9 @@ class CalculatorBuffer extends ChangeNotifier {
     notifyListeners();
   }
 
+  List<CalcToken> _cloneList(List<CalcToken> tokens) =>
+      tokens.map(_cloneToken).toList();
+
   CalcToken _cloneToken(CalcToken token) {
     if (token is NumberToken) return NumberToken(token.value);
     if (token is ExponentToken) {
@@ -1346,6 +1424,29 @@ class CalculatorBuffer extends ChangeNotifier {
       return FractionToken(
         token.numerator.map(_cloneToken).toList(),
         token.denominator.map(_cloneToken).toList(),
+      );
+    }
+    if (token is AbsToken) {
+      return AbsToken(_cloneList(token.children));
+    }
+    if (token is NthRootToken) {
+      return NthRootToken(_cloneList(token.index), _cloneList(token.radicand));
+    }
+    if (token is LogBaseToken) {
+      return LogBaseToken(_cloneList(token.base), _cloneList(token.value));
+    }
+    if (token is SigmaToken) {
+      return SigmaToken(
+        _cloneList(token.lower),
+        _cloneList(token.upper),
+        _cloneList(token.body),
+      );
+    }
+    if (token is MixedFractionToken) {
+      return MixedFractionToken(
+        _cloneList(token.whole),
+        _cloneList(token.numerator),
+        _cloneList(token.denominator),
       );
     }
     return token;

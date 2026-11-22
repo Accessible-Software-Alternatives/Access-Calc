@@ -74,8 +74,11 @@ class ExactParser {
   static bool containsFraction(List<CalcToken> tokens) {
     for (final t in tokens) {
       if (t is FractionToken) return true;
+      if (t is MixedFractionToken) return true;
       if (t is BoxToken) {
-        if (containsFraction(t.children)) return true;
+        for (final part in t.parts) {
+          if (containsFraction(part)) return true;
+        }
       }
     }
     return false;
@@ -144,6 +147,11 @@ class ExactParser {
         token is AnsToken ||
         token is RootToken ||
         token is FractionToken ||
+        token is MixedFractionToken ||
+        token is AbsToken ||
+        token is NthRootToken ||
+        token is LogBaseToken ||
+        token is SigmaToken ||
         token is FunctionToken ||
         token is LeftParenToken;
   }
@@ -250,6 +258,22 @@ class ExactParser {
       final bottom = _sub(token.denominator);
       if (bottom.isZero) throw const NotExactException();
       return top / bottom;
+    }
+
+    if (token is MixedFractionToken) {
+      _pos++;
+      final whole = _sub(token.whole);
+      final top = _sub(token.numerator);
+      final bottom = _sub(token.denominator);
+      if (bottom.isZero) throw const NotExactException();
+      final fraction = top / bottom;
+      return whole.isNegative ? -(-whole + fraction) : whole + fraction;
+    }
+
+    if (token is AbsToken) {
+      _pos++;
+      final value = _sub(token.children);
+      return value.isNegative ? -value : value;
     }
 
     if (token is RootToken) {

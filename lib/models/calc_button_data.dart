@@ -345,6 +345,14 @@ extension ButtonActionExecutor on ButtonAction {
         buffer.insertPowerOfTen();
         break;
 
+      case ButtonAction.eToX:
+        buffer.insertPowerOfE();
+        break;
+
+      case ButtonAction.f1:
+        buffer.pushMenu(CalcMenus.frac(buffer));
+        break;
+
       case ButtonAction.piConst:
         buffer.insertConstant(ConstantType.pi);
         break;
@@ -428,7 +436,6 @@ extension ButtonActionExecutor on ButtonAction {
       case ButtonAction.mode:
       case ButtonAction.stat:
       case ButtonAction.on:
-      case ButtonAction.eToX:
       case ButtonAction.statPlot:
       case ButtonAction.tblSet:
       case ButtonAction.format:
@@ -456,7 +463,6 @@ extension ButtonActionExecutor on ButtonAction {
       case ButtonAction.space:
       case ButtonAction.questionMark:
       case ButtonAction.entry:
-      case ButtonAction.f1:
       case ButtonAction.f2:
       case ButtonAction.f3:
       case ButtonAction.f4:

@@ -714,6 +714,18 @@ class CalculatorPainter extends CustomPainter {
       return;
     }
 
+    if (tl.placements != null) {
+      _paintTemplate(
+        canvas: canvas,
+        engine: engine,
+        tl: tl,
+        x: x,
+        baselineY: baselineY,
+        style: style,
+      );
+      return;
+    }
+
     final painter = TextPainter(
       text: TextSpan(
         text: token.displayText,
@@ -726,6 +738,174 @@ class CalculatorPainter extends CustomPainter {
     final centeredY = boxTop + ((tl.ascent + tl.descent - painter.height) / 2);
 
     painter.paint(canvas, Offset(x + 1, centeredY));
+  }
+
+  void _paintLabel({
+    required Canvas canvas,
+    required TextStyle style,
+    required String text,
+    required double fontSize,
+    required double x,
+    required double baselineY,
+    required double ascent,
+    required double descent,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: style.copyWith(fontSize: fontSize),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    final top = baselineY - ascent;
+    painter.paint(
+      canvas,
+      Offset(x + 1, top + ((ascent + descent - painter.height) / 2)),
+    );
+  }
+
+  void _paintTemplate({
+    required Canvas canvas,
+    required ExpressionLayoutEngine engine,
+    required TokenLayout tl,
+    required double x,
+    required double baselineY,
+    required TextStyle style,
+  }) {
+    final token = tl.token;
+    final rowHeight = engine.rowHeight;
+    final scale = tl.scaleRelativeTo(engine.baseFontSize);
+    final charWidth = engine.charWidth * scale;
+    final ascent = rowHeight * 0.78 * scale;
+    final descent = rowHeight * 0.22 * scale;
+    final placements = tl.placements!;
+
+    for (final p in placements) {
+      _paintExpression(
+        canvas: canvas,
+        engine: engine,
+        expr: p.layout,
+        origin: Offset(x + p.dx, baselineY + p.dy - p.layout.ascent),
+        style: style,
+      );
+    }
+
+    final linePaint = Paint()
+      ..color = style.color ?? Colors.black
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (2 * scale).clamp(1.0, 2.0)
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+
+    if (token is AbsToken) {
+      final bar = tl.aux * 0.5;
+      final top = baselineY - tl.ascent;
+      final bottom = baselineY + tl.descent;
+      canvas.drawLine(Offset(x + bar, top), Offset(x + bar, bottom), linePaint);
+      canvas.drawLine(
+        Offset(x + tl.width - bar, top),
+        Offset(x + tl.width - bar, bottom),
+        linePaint,
+      );
+      return;
+    }
+
+    if (token is NthRootToken) {
+      final tickWidth = charWidth * kRadicalTickWidth;
+      final trailingPad = charWidth * kRadicalTrailingPad;
+      final barGap = rowHeight * kRadicalBarGap * scale;
+      final radicand = placements[1].layout;
+
+      final left = x + tl.aux;
+      final barY = baselineY - radicand.ascent - barGap * 0.35;
+      final barWidth = tl.width - tl.aux - tickWidth - trailingPad;
+
+      final tick = Path()
+        ..moveTo(left, baselineY - tl.descent - rowHeight * 0.1 * scale)
+        ..lineTo(left + tickWidth * 0.35, baselineY + tl.descent)
+        ..lineTo(left + tickWidth, barY);
+
+      canvas.drawPath(tick, linePaint);
+      canvas.drawLine(
+        Offset(left + tickWidth, barY),
+        Offset(left + tickWidth + barWidth, barY),
+        linePaint,
+      );
+      return;
+    }
+
+    if (token is LogBaseToken) {
+      final value = placements[1];
+
+      _paintLabel(
+        canvas: canvas,
+        style: style,
+        text: 'log',
+        fontSize: tl.fontSize,
+        x: x,
+        baselineY: baselineY,
+        ascent: ascent,
+        descent: descent,
+      );
+      _paintLabel(
+        canvas: canvas,
+        style: style,
+        text: '(',
+        fontSize: tl.fontSize,
+        x: x + value.dx - charWidth,
+        baselineY: baselineY,
+        ascent: ascent,
+        descent: descent,
+      );
+      _paintLabel(
+        canvas: canvas,
+        style: style,
+        text: ')',
+        fontSize: tl.fontSize,
+        x: x + value.dx + value.layout.width,
+        baselineY: baselineY,
+        ascent: ascent,
+        descent: descent,
+      );
+      return;
+    }
+
+    if (token is SigmaToken) {
+      final lower = placements[0];
+      final smallScale = scale * kExponentScale;
+
+      _paintLabel(
+        canvas: canvas,
+        style: style,
+        text: 'Σ',
+        fontSize: tl.fontSize,
+        x: x + (tl.aux - charWidth) / 2,
+        baselineY: baselineY,
+        ascent: ascent,
+        descent: descent,
+      );
+      _paintLabel(
+        canvas: canvas,
+        style: style,
+        text: 'X=',
+        fontSize: engine.baseFontSize * smallScale,
+        x: x + lower.dx - charWidth * kExponentScale * 2,
+        baselineY: baselineY + lower.dy,
+        ascent: rowHeight * 0.78 * smallScale,
+        descent: rowHeight * 0.22 * smallScale,
+      );
+      return;
+    }
+
+    if (token is MixedFractionToken) {
+      final barY = baselineY - tl.barRise;
+      canvas.drawLine(
+        Offset(x + tl.barStart, barY),
+        Offset(x + tl.barStart + tl.barWidth, barY),
+        linePaint,
+      );
+    }
   }
 
   void _paintCursor({
@@ -888,6 +1068,20 @@ class CalculatorPainter extends CustomPainter {
     double childOriginX = x;
     double childBaselineY;
     bool childSmallText;
+
+    final placements = tl.placements;
+    if (placements != null) {
+      final placement = placements[path[level + 1].part];
+      return _locateCursor(
+        expr: placement.layout,
+        path: path,
+        level: level + 1,
+        originX: x + placement.dx,
+        baselineY: baselineY + placement.dy,
+        smallText: placement.small,
+        engine: engine,
+      );
+    }
 
     ExpressionLayout childLayout = tl.child!;
 

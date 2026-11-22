@@ -38,6 +38,20 @@ class ArgumentError extends CalcError {
       'Check the type and number of arguments.\nPress + on menu item for catalog help.'; // TODO
 }
 
+class NotImplementedYetError extends CalcError {
+  final String feature;
+
+  NotImplementedYetError(this.feature) : super(0);
+
+  @override
+  String get title => 'NOT IMPLEMENTED';
+  @override
+  String get message => '$feature is not implemented yet.';
+
+  @override
+  bool get canGoto => false;
+}
+
 class NonrealAnswersError extends CalcError {
   NonrealAnswersError(super.tokenIndex);
 
