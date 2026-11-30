@@ -63,6 +63,8 @@ class CalcMenu extends CalcMenuBase {
 
   final void Function(CalcMenu menu)? onCancel;
 
+  final bool allowSwitch;
+
   int pageIndex = 0;
   int itemIndex = 0;
   int scrollOffset = 0;
@@ -76,6 +78,7 @@ class CalcMenu extends CalcMenuBase {
     this.body = const [],
     this.tabPosition = MenuTabPosition.top,
     this.onCancel,
+    this.allowSwitch = false,
   });
 
   @override
@@ -117,7 +120,8 @@ class CalcMenu extends CalcMenuBase {
 
   static String selectorFor(int index) {
     if (index < 9) return '${index + 1}';
-    return String.fromCharCode('A'.codeUnitAt(0) + index - 9);
+    if (index == 9) return '0';
+    return String.fromCharCode('A'.codeUnitAt(0) + index - 10);
   }
 
   List<MenuItem> get visibleItems {

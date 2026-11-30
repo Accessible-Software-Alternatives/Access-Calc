@@ -1,16 +1,36 @@
+const int kGraphSpanX = 264;
+
 enum WindowField {
   xMin('Xmin'),
   xMax('Xmax'),
   xScl('Xscl'),
   yMin('Ymin'),
   yMax('Ymax'),
-  yScl('Yscl');
+  yScl('Yscl'),
+  xRes('Xres'),
+  deltaX('ΔX'),
+  traceStep('TraceStep');
 
   const WindowField(this.label);
 
   final String label;
 
   bool get isScale => this == xScl || this == yScl;
+
+  bool accepts(double value) {
+    if (!value.isFinite) return false;
+    switch (this) {
+      case WindowField.xScl:
+      case WindowField.yScl:
+      case WindowField.deltaX:
+      case WindowField.traceStep:
+        return value > 0;
+      case WindowField.xRes:
+        return value == value.roundToDouble() && value >= 1 && value <= 8;
+      default:
+        return true;
+    }
+  }
 }
 
 class GraphWindow {
@@ -20,6 +40,11 @@ class GraphWindow {
   double yMin = -10;
   double yMax = 10;
   double yScl = 1;
+  double xRes = 1;
+
+  double get deltaX => (xMax - xMin) / kGraphSpanX;
+
+  double get traceStep => 2 * deltaX;
 
   bool get isValid => xMin < xMax && yMin < yMax;
 
@@ -37,6 +62,12 @@ class GraphWindow {
         return yMax;
       case WindowField.yScl:
         return yScl;
+      case WindowField.xRes:
+        return xRes;
+      case WindowField.deltaX:
+        return deltaX;
+      case WindowField.traceStep:
+        return traceStep;
     }
   }
 
@@ -60,6 +91,15 @@ class GraphWindow {
       case WindowField.yScl:
         yScl = value;
         break;
+      case WindowField.xRes:
+        xRes = value;
+        break;
+      case WindowField.deltaX:
+        xMax = xMin + value * kGraphSpanX;
+        break;
+      case WindowField.traceStep:
+        this[WindowField.deltaX] = value / 2;
+        break;
     }
   }
 
@@ -70,6 +110,7 @@ class GraphWindow {
     yMin = -10;
     yMax = 10;
     yScl = 1;
+    xRes = 1;
   }
 }
 

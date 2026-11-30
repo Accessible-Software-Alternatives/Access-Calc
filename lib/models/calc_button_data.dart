@@ -205,14 +205,25 @@ extension ButtonActionExecutor on ButtonAction {
     }
 
     if (buffer.hasMenu) {
-      _sendToMenu(buffer);
-      _consumeShift(buffer);
-      return;
+      final menu = buffer.activeMenu;
+      if (menu is CalcMenu && menu.allowSwitch && _opensMenuOrScreen) {
+        buffer.popMenu();
+      } else {
+        _sendToMenu(buffer);
+        _consumeShift(buffer);
+        return;
+      }
     }
 
-    if (buffer.isGraph && !_isScreenKey) {
-      _consumeShift(buffer);
-      return;
+    if (buffer.isGraph &&
+        !_isScreenKey &&
+        this != ButtonAction.zoom &&
+        this != ButtonAction.calcMenu) {
+      if (_handleGraphKey(buffer)) {
+        _consumeShift(buffer);
+        return;
+      }
+      buffer.closeGraph();
     }
 
     switch (this) {
@@ -428,8 +439,19 @@ extension ButtonActionExecutor on ButtonAction {
         buffer.insertToken(CommaToken());
         break;
 
-      case ButtonAction.vars:
       case ButtonAction.zoom:
+        buffer.pushMenu(CalcMenus.zoom(buffer));
+        break;
+
+      case ButtonAction.test:
+        buffer.pushMenu(CalcMenus.test(buffer));
+        break;
+
+      case ButtonAction.calcMenu:
+        buffer.pushMenu(CalcMenus.calc(buffer));
+        break;
+
+      case ButtonAction.vars:
       case ButtonAction.trace:
       case ButtonAction.apps:
       case ButtonAction.prgm:
@@ -439,12 +461,10 @@ extension ButtonActionExecutor on ButtonAction {
       case ButtonAction.statPlot:
       case ButtonAction.tblSet:
       case ButtonAction.format:
-      case ButtonAction.calcMenu:
       case ButtonAction.table:
       case ButtonAction.quit:
       case ButtonAction.link:
       case ButtonAction.list:
-      case ButtonAction.test:
       case ButtonAction.angle:
       case ButtonAction.draw:
       case ButtonAction.distr:
@@ -492,6 +512,36 @@ extension ButtonActionExecutor on ButtonAction {
 }
 
 extension _MenuRouting on ButtonAction {
+  bool get _opensMenuOrScreen =>
+      _isScreenKey ||
+      this == ButtonAction.zoom ||
+      this == ButtonAction.math ||
+      this == ButtonAction.test ||
+      this == ButtonAction.calcMenu ||
+      this == ButtonAction.f1;
+
+  bool _handleGraphKey(CalculatorBuffer buffer) {
+    switch (this) {
+      case ButtonAction.left:
+        buffer.moveGraphCursor(-1, 0);
+        return true;
+      case ButtonAction.right:
+        buffer.moveGraphCursor(1, 0);
+        return true;
+      case ButtonAction.up:
+        buffer.moveGraphCursor(0, -1);
+        return true;
+      case ButtonAction.down:
+        buffer.moveGraphCursor(0, 1);
+        return true;
+      case ButtonAction.clear:
+        buffer.hideGraphCursor();
+        return true;
+      default:
+        return false;
+    }
+  }
+
   bool get _isScreenKey =>
       this == ButtonAction.yEquals ||
       this == ButtonAction.window ||

@@ -67,6 +67,9 @@ class CalculatorPainter extends CustomPainter {
           generation: buffer.graphGeneration,
           reveal: buffer.graphReveal,
         );
+        if (buffer.graphCursorActive) {
+          _paintGraphCursor(canvas, size, menuTextStyle);
+        }
         break;
     }
 
@@ -80,6 +83,86 @@ class CalculatorPainter extends CustomPainter {
         visibleRows: CalculatorBuffer.visibleLineCount,
       );
     }
+  }
+
+  static const int _coordFieldChars = 13;
+
+  static String _coordText(double value) {
+    for (int precision = 10; precision >= 1; precision--) {
+      var text = value.toStringAsPrecision(precision);
+      if (text.contains('e')) {
+        text = formatWindowValue(value);
+      } else if (text.contains('.')) {
+        text = text
+            .replaceAll(RegExp(r'0+$'), '')
+            .replaceAll(RegExp(r'\.$'), '');
+      }
+      if (text == '-0') text = '0';
+      if (text.length <= _coordFieldChars - 2) return text;
+    }
+    return formatWindowValue(value);
+  }
+
+  void _paintGraphCursor(Canvas canvas, Size size, TextStyle textStyle) {
+    final rowHeight = size.height / CalculatorBuffer.visibleLineCount;
+
+    final readoutStyle = textStyle.copyWith(fontSize: rowHeight * 0.58);
+    final readout = TextPainter(
+      text: TextSpan(
+        text:
+            '${'X=${_coordText(buffer.graphCursorX)}'.padRight(_coordFieldChars)}Y=${_coordText(buffer.graphCursorY)}',
+        style: readoutStyle,
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final bandHeight = readout.height + 2;
+    canvas.drawRect(
+      Rect.fromLTWH(0, size.height - bandHeight, readout.width + 4, bandHeight),
+      Paint()..color = Colors.white,
+    );
+    readout.paint(canvas, Offset(2, size.height - bandHeight + 1));
+
+    if (!buffer.cursorVisible) return;
+
+    final cx =
+        buffer.graphCursorPx / (CalculatorBuffer.graphPixelsX - 1) * size.width;
+    final cy =
+        buffer.graphCursorPy /
+        (CalculatorBuffer.graphPixelsY - 1) *
+        size.height;
+
+    final gap = rowHeight * 0.12;
+    final arm = rowHeight * 0.5;
+
+    final cross = Path()
+      ..moveTo(cx - arm, cy)
+      ..lineTo(cx - gap, cy)
+      ..moveTo(cx + gap, cy)
+      ..lineTo(cx + arm, cy)
+      ..moveTo(cx, cy - arm)
+      ..lineTo(cx, cy - gap)
+      ..moveTo(cx, cy + gap)
+      ..lineTo(cx, cy + arm);
+
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawPath(
+      cross,
+      Paint()
+        ..color = _highlightTextColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.butt,
+    );
+    canvas.drawPath(
+      cross,
+      Paint()
+        ..color = Colors.black
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.butt,
+    );
+    canvas.restore();
   }
 
   void _paintHome(Canvas canvas, Size size) {
@@ -224,7 +307,7 @@ class CalculatorPainter extends CustomPainter {
 
   static const double _yChromeChars = 4.7;
 
-  static const double _windowChromeChars = 5;
+  static const double _windowChromeChars = 11;
 
   void _paintYEquals(Canvas canvas, Size size) {
     _paintEditorRows(
@@ -243,10 +326,29 @@ class CalculatorPainter extends CustomPainter {
     );
   }
 
+  // Might change to reuse better
   void _paintWindow(Canvas canvas, Size size) {
+    final rowHeight = size.height / CalculatorBuffer.visibleLineCount;
+
+    final titleStyle = TextStyle(
+      fontFamily: 'Courier',
+      fontSize: rowHeight * 0.75,
+      color: Colors.black,
+      fontWeight: FontWeight.w600,
+      height: 1,
+    );
+    final title = TextPainter(
+      text: TextSpan(text: 'WINDOW', style: titleStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    title.paint(canvas, Offset(0, (rowHeight - title.height) / 2));
+
+    canvas.save();
+    canvas.translate(0, rowHeight);
     _paintEditorRows(
       canvas,
-      size,
+      Size(size.width, size.height - rowHeight),
+      rowHeightOverride: rowHeight,
       chromeChars: _windowChromeChars,
       paintChrome: (engine, style, index, top, ascent) {
         final leaf = engine.leafMetricsFor(false);
@@ -259,14 +361,19 @@ class CalculatorPainter extends CustomPainter {
         )..layout();
         final cellTop = top + ascent - leaf.ascent;
         final cellHeight = leaf.ascent + leaf.descent;
-        tp.paint(canvas, Offset(0, cellTop + (cellHeight - tp.height) / 2));
+        tp.paint(
+          canvas,
+          Offset(engine.charWidth, cellTop + (cellHeight - tp.height) / 2),
+        );
       },
     );
+    canvas.restore();
   }
 
   void _paintEditorRows(
     Canvas canvas,
     Size size, {
+    double? rowHeightOverride,
     required double chromeChars,
     required void Function(
       ExpressionLayoutEngine engine,
@@ -277,7 +384,8 @@ class CalculatorPainter extends CustomPainter {
     )
     paintChrome,
   }) {
-    final rowHeight = size.height / CalculatorBuffer.visibleLineCount;
+    final rowHeight =
+        rowHeightOverride ?? size.height / CalculatorBuffer.visibleLineCount;
 
     final textStyle = TextStyle(
       fontFamily: 'Courier',

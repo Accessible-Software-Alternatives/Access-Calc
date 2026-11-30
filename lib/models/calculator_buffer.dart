@@ -134,6 +134,45 @@ class CalculatorBuffer extends ChangeNotifier {
     graphReveal = 1;
   }
 
+  static const int graphPixelsX = 265;
+  static const int graphPixelsY = 165;
+
+  bool graphCursorActive = false;
+  int graphCursorPx = (graphPixelsX - 1) ~/ 2;
+  int graphCursorPy = (graphPixelsY - 1) ~/ 2;
+
+  double get graphCursorX =>
+      window.xMin +
+      graphCursorPx * (window.xMax - window.xMin) / (graphPixelsX - 1);
+
+  double get graphCursorY =>
+      window.yMax -
+      graphCursorPy * (window.yMax - window.yMin) / (graphPixelsY - 1);
+
+  void moveGraphCursor(int dx, int dy) {
+    _resetCursorBlink();
+
+    graphCursorActive = true;
+
+    graphCursorPx = (graphCursorPx + dx).clamp(0, graphPixelsX - 1);
+    graphCursorPy = (graphCursorPy + dy).clamp(0, graphPixelsY - 1);
+
+    notifyListeners();
+  }
+
+  void hideGraphCursor() {
+    graphCursorActive = false;
+    notifyListeners();
+  }
+
+  void closeGraph() => _showScreen(CalcScreen.home);
+
+  void _resetHomeCursor() {
+    cursorRow = lines.length - 1;
+    _resetPath(0);
+    _updateScroll();
+  }
+
   final Map<CalcScreen, int> _lastRow = {};
 
   _HomeSnapshot? _homeSnapshot;
@@ -162,6 +201,8 @@ class CalculatorBuffer extends ChangeNotifier {
   }
 
   void _leaveScreen() {
+    final wasHome = screen == CalcScreen.home;
+
     if (isGraph) _stopGraphReveal();
 
     if (isWindow) _commitWindowRow(cursorRow);
@@ -181,11 +222,19 @@ class CalculatorBuffer extends ChangeNotifier {
 
     screen = CalcScreen.home;
     yFocus = YFocus.expression;
+
+    if (!wasHome) _resetHomeCursor();
   }
 
   void _enterScreen(CalcScreen target) {
     screen = target;
     yFocus = YFocus.expression;
+
+    if (target == CalcScreen.graph) {
+      graphCursorActive = false;
+      graphCursorPx = (graphPixelsX - 1) ~/ 2;
+      graphCursorPy = (graphPixelsY - 1) ~/ 2;
+    }
 
     if (target == CalcScreen.graph && window.isValid) {
       final signature = _graphSignature();
@@ -234,7 +283,13 @@ class CalculatorBuffer extends ChangeNotifier {
       value = null;
     }
 
-    if (value == null || !value.isFinite || (field.isScale && value <= 0)) {
+    final unchanged =
+        tokens.length == 1 &&
+        tokens.first.displayText == formatWindowValue(window[field]);
+
+    if (unchanged) {
+      value = window[field];
+    } else if (value == null || !field.accepts(value)) {
       value = window[field];
     } else {
       window[field] = value;
@@ -243,6 +298,15 @@ class CalculatorBuffer extends ChangeNotifier {
     tokens
       ..clear()
       ..addAll(stringToTokens(formatWindowValue(value)));
+
+    for (int i = 0; i < lines.length && i < WindowField.values.length; i++) {
+      if (i == row) continue;
+      lines[i].tokens
+        ..clear()
+        ..addAll(
+          stringToTokens(formatWindowValue(window[WindowField.values[i]])),
+        );
+    }
   }
 
   void pushMenu(CalcMenuBase menu) {

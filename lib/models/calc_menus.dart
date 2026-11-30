@@ -37,8 +37,91 @@ class CalcMenus {
     );
   }
 
+  static CalcMenu zoom(CalculatorBuffer buffer) {
+    return CalcMenu(
+      allowSwitch: true,
+      pages: const [
+        MenuPage('ZOOM', [
+          MenuItem('ZBox'),
+          MenuItem('Zoom In'),
+          MenuItem('Zoom Out'),
+          MenuItem('ZDecimal'),
+          MenuItem('ZSquare'),
+          MenuItem('ZStandard'),
+          MenuItem('ZTrig'),
+          MenuItem('ZInteger'),
+          MenuItem('ZoomStat'),
+          MenuItem('ZoomFit'),
+          MenuItem('ZQuadrant1'),
+          MenuItem('ZFrac1/2'),
+          MenuItem('ZFrac1/3'),
+          MenuItem('ZFrac1/4'),
+          MenuItem('ZFrac1/5'),
+          MenuItem('ZFrac1/8'),
+          MenuItem('ZFrac1/10'),
+        ]),
+        MenuPage('MEMORY', [
+          MenuItem('ZPrevious'),
+          MenuItem('ZoomSto'),
+          MenuItem('ZoomRcl'),
+          MenuItem('SetFactors...'),
+        ]),
+      ],
+      // TODO commands do nothing
+      onSelect: (menu, pageIndex, itemIndex) => buffer.popMenu(),
+      onCancel: (_) => buffer.popMenu(),
+    );
+  }
+
+  static CalcMenu test(CalculatorBuffer buffer) {
+    return CalcMenu(
+      allowSwitch: true,
+      pages: const [
+        MenuPage('TEST', [
+          MenuItem('='),
+          MenuItem('≠'),
+          MenuItem('>'),
+          MenuItem('≥'),
+          MenuItem('<'),
+          MenuItem('≤'),
+        ]),
+        MenuPage('LOGIC', [
+          MenuItem('and'),
+          MenuItem('or'),
+          MenuItem('xor'),
+          MenuItem('not('),
+        ]),
+      ],
+      // TODO commands do nothing
+      onSelect: (menu, pageIndex, itemIndex) => buffer.popMenu(),
+      onCancel: (_) => buffer.popMenu(),
+    );
+  }
+
+  static CalcMenu calc(CalculatorBuffer buffer) {
+    return CalcMenu(
+      allowSwitch: true,
+      heading: 'CALCULATE',
+      pages: const [
+        MenuPage('CALCULATE', [
+          MenuItem('value'),
+          MenuItem('zero'),
+          MenuItem('minimum'),
+          MenuItem('maximum'),
+          MenuItem('intersect'),
+          MenuItem('dy/dx'),
+          MenuItem('∫f(x)dx'),
+        ]),
+      ],
+      // TODO commands do nothing
+      onSelect: (menu, pageIndex, itemIndex) => buffer.popMenu(),
+      onCancel: (_) => buffer.popMenu(),
+    );
+  }
+
   static CalcMenu frac(CalculatorBuffer buffer) {
     return CalcMenu(
+      allowSwitch: true,
       pages: const [
         MenuPage('FRAC', [
           MenuItem('n/d'),
@@ -61,6 +144,7 @@ class CalcMenus {
 
   static CalcMenu math(CalculatorBuffer buffer) {
     return CalcMenu(
+      allowSwitch: true,
       pages: const [
         MenuPage('MATH', [
           MenuItem('▶Frac', enabled: false),
